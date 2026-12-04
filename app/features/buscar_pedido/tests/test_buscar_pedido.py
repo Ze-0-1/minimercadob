@@ -53,3 +53,22 @@ def test_lookup_does_not_return_an_order_by_internal_id(order_lookup):
         assert "Pedido não encontrado" in page
         assert order.public_code not in page
         assert other_order.public_code not in page
+
+
+def test_checkout_shows_the_code_for_lookup(order_lookup):
+    client, _, _ = order_lookup
+    product_id = client.get("/api/products").get_json()[0]["id"]
+    customer = "Cliente do checkout"
+
+    client.post(f"/cart/add/{product_id}")
+    receipt = client.post("/checkout", data={"customer_name": customer}, follow_redirects=True)
+
+    assert receipt.status_code == 200
+    assert receipt.request.path == "/orders"
+    orders = client.get("/api/orders").get_json()
+    code = next(order["publicCode"] for order in orders if order["customerName"] == customer)
+    assert f"Pedido {code}" in receipt.get_data(as_text=True)
+
+    lookup = client.get("/orders/lookup", query_string={"code": code})
+    assert lookup.status_code == 200
+    assert customer in lookup.get_data(as_text=True)
